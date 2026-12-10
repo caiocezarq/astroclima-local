@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Ambiente e Segredos
+.env
+.env.local
+*.key
+*.pem
+
+# Dados locais e efemérides (não subir para o GitHub)
+data/*
+!data/.gitkeep
+*.bsp
+*.tle
+sent_alerts.json
+config.json
+agenda.json
+
+# IDEs e SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

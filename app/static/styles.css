@@ -1,0 +1,103 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: #070b14;
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.card {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  border-radius: 0.95rem;
+  min-width: 0;
+}
+
+.tab-btn {
+  transition: all 0.15s ease;
+}
+
+.tab-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+/* Custom range slider */
+input[type="range"] {
+  accent-color: #38bdf8;
+}
+
+/* =========================================================
+   MODO VISÃO NOTURNA (Preto absoluto + vermelho profundo)
+   ========================================================= */
+body.night-vision {
+  background-color: #000000 !important;
+  color: #e05252 !important;
+}
+
+body.night-vision header,
+body.night-vision .card,
+body.night-vision nav,
+body.night-vision input,
+body.night-vision select,
+body.night-vision textarea,
+body.night-vision table,
+body.night-vision thead,
+body.night-vision tr {
+  background-color: #080000 !important;
+  border-color: #450a0a !important;
+  color: #e05252 !important;
+}
+
+body.night-vision .text-white,
+body.night-vision .text-slate-100,
+body.night-vision .text-slate-200,
+body.night-vision .text-slate-300,
+body.night-vision .text-slate-400,
+body.night-vision .text-sky-400,
+body.night-vision .text-sky-300,
+body.night-vision .text-emerald-400,
+body.night-vision .text-emerald-300,
+body.night-vision .text-amber-400,
+body.night-vision .text-amber-300,
+body.night-vision .text-orange-400,
+body.night-vision .text-rose-400,
+body.night-vision .text-purple-400 {
+  color: #dc2626 !important;
+}
+
+body.night-vision .tab-btn.active,
+body.night-vision button.nv-accent {
+  background-color: #2b0404 !important;
+  color: #ef4444 !important;
+  border-color: #991b1b !important;
+}
+
+body.night-vision .badge-nv,
+body.night-vision .traffic-cell {
+  background-color: #1c0202 !important;
+  color: #f87171 !important;
+  border-color: #7f1d1d !important;
+}
+
+body.night-vision input[type="range"] {
+  accent-color: #dc2626;
+}
+
+body.night-vision iframe {
+  filter: grayscale(100%) sepia(100%) hue-rotate(-50deg) saturate(350%) brightness(0.45) contrast(1.2);
+}
+
+body.night-vision canvas {
+  filter: grayscale(100%) sepia(100%) hue-rotate(-50deg) saturate(300%) brightness(0.8);
+}
+
+[x-cloak] {
+  display: none !important;
+}

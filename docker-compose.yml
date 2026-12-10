@@ -1,0 +1,36 @@
+name: astroclima
+services:
+  astroclima:
+    build: .
+    image: astroclima:local
+    container_name: astroclima
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      - TZ=America/Sao_Paulo
+      - ASTROCLIMA_DATA_DIR=/app/data
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data
+    mem_limit: 512m
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: astroclima
+  category: Utilities
+  title:
+    en_us: AstroClima Local
+  tagline:
+    pt_br: Astronomia de Sacada, ISS, Clima Detalhado & Alertas INMET
+    en_us: Balcony Astronomy, ISS Passes, Weather & INMET Alerts
+  description:
+    pt_br: Painel self-hosted de astronomia de sacada, passagens visíveis da ISS, clima detalhado (Open-Meteo), qualidade do ar, radar Windy e alertas severos do INMET com notificações via Telegram.
+    en_us: Self-hosted balcony astronomy, visible ISS passes, detailed weather, air quality and INMET severe alerts dashboard.
+  icon: https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/stellarium.png
+  port_map: "8086"
+  scheme: http
+  index: /

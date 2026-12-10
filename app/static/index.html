@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AstroClima Local — Astronomia de Sacada, Céu Profundo & Clima</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body x-data="astroClimaApp()" x-init="init()" :class="{ 'night-vision': nightVision }" class="min-h-screen antialiased">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 w-full border-b border-slate-800 bg-slate-950/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-col gap-2.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span class="shrink-0 text-xl sm:text-2xl">🔭</span>
+          <div class="min-w-0">
+            <h1 class="truncate text-base font-bold tracking-tight text-white sm:text-lg">AstroClima Local</h1>
+            <p class="truncate text-[11px] text-slate-400 sm:text-xs" x-text="locationLabel"></p>
+          </div>
+        </div>
+        <!-- Mobile quick buttons on same top row -->
+        <div class="flex shrink-0 items-center gap-1.5 sm:hidden">
+          <button @click="refreshAll()" :disabled="loading" title="Atualizar"
+                  class="whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-50">
+            <span x-show="!loading">↻</span>
+            <span x-show="loading" x-cloak>...</span>
+          </button>
+          <button @click="toggleNightVision()" title="Modo Visão Noturna"
+                  :class="nightVision ? 'nv-accent border-red-700 bg-red-950 text-red-400' : 'border-slate-700 bg-slate-900 text-slate-200'"
+                  class="whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold">
+            <span x-show="!nightVision">👁️ Noturno</span>
+            <span x-show="nightVision" x-cloak>👁️ ON</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Seletor rápido de Perfil de Local -->
+        <template x-if="overview?.profiles && overview.profiles.length > 0">
+          <select @change="switchProfile($event.target.value)"
+                  :value="overview.active_profile_id"
+                  class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 sm:w-auto">
+            <template x-for="p in overview.profiles" :key="p.id">
+              <option :value="p.id" :selected="p.id === overview.active_profile_id"
+                      x-text="(p.site_type === 'open_sky' ? '🏡 ' : '🏢 ') + p.name"></option>
+            </template>
+          </select>
+        </template>
+
+        <button @click="refreshAll()" :disabled="loading"
+                class="hidden whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50 sm:inline-flex">
+          <span x-show="!loading">↻ Atualizar</span>
+          <span x-show="loading" x-cloak>Atualizando...</span>
+        </button>
+
+        <button @click="toggleNightVision()"
+                :class="nightVision ? 'nv-accent border-red-700 bg-red-950 text-red-400' : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'"
+                class="hidden whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold sm:inline-flex">
+          <span x-show="!nightVision">👁️ Visão Noturna</span>
+          <span x-show="nightVision" x-cloak>👁️ Visão Noturna ON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs: 5 colunas compactas no celular (todas visíveis sem corte), linha larga no desktop -->
+    <nav class="mx-auto grid max-w-7xl grid-cols-5 gap-1.5 px-3 pb-2.5 sm:flex sm:gap-2 sm:px-4 sm:pb-3">
+      <button @click="setTab('overview')" :class="{ 'active': tab === 'overview' }"
+              class="tab-btn flex flex-col items-center justify-center rounded-lg border border-slate-800 px-1 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800/70 sm:flex-row sm:gap-1.5 sm:px-3.5 sm:text-sm">
+        <span class="text-sm sm:text-base">🏠</span>
+        <span class="sm:hidden">Início</span>
+        <span class="hidden sm:inline">Visão Geral</span>
+      </button>
+      <button @click="setTab('astronomy')" :class="{ 'active': tab === 'astronomy' }"
+              class="tab-btn flex flex-col items-center justify-center rounded-lg border border-slate-800 px-1 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800/70 sm:flex-row sm:gap-1.5 sm:px-3.5 sm:text-sm">
+        <span class="text-sm sm:text-base">🪐</span>
+        <span class="sm:hidden">Astro</span>
+        <span class="hidden sm:inline">Astronomia & Céu Profundo</span>
+      </button>
+      <button @click="setTab('agenda')" :class="{ 'active': tab === 'agenda' }"
+              class="tab-btn relative flex flex-col items-center justify-center rounded-lg border border-slate-800 px-1 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800/70 sm:flex-row sm:gap-1.5 sm:px-3.5 sm:text-sm">
+        <span class="text-sm sm:text-base">📅</span>
+        <span class="sm:hidden">Agenda</span>
+        <span class="hidden sm:inline">Minha Agenda</span>
+        <span x-show="(overview?.agenda_upcoming_count || 0) > 0" x-cloak
+              class="badge-nv absolute right-1 top-1 rounded-full bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 sm:static sm:text-[10px]"
+              x-text="overview?.agenda_upcoming_count"></span>
+      </button>
+      <button @click="setTab('weather')" :class="{ 'active': tab === 'weather' }"
+              class="tab-btn flex flex-col items-center justify-center rounded-lg border border-slate-800 px-1 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800/70 sm:flex-row sm:gap-1.5 sm:px-3.5 sm:text-sm">
+        <span class="text-sm sm:text-base">🌦️</span>
+        <span class="sm:hidden">Clima</span>
+        <span class="hidden sm:inline">Clima & Radar</span>
+      </button>
+      <button @click="setTab('config')" :class="{ 'active': tab === 'config' }"
+              class="tab-btn flex flex-col items-center justify-center rounded-lg border border-slate-800 px-1 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800/70 sm:flex-row sm:gap-1.5 sm:px-3.5 sm:text-sm">
+        <span class="text-sm sm:text-base">⚙️</span>
+        <span class="sm:hidden">Config</span>
+        <span class="hidden sm:inline">Configurações</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-6">
+    <!-- Toast / Feedback -->
+    <div x-show="toastMsg" x-cloak
+         class="fixed bottom-5 right-5 z-50 rounded-xl border border-sky-700 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-sky-200 shadow-lg">
+      <span x-text="toastMsg"></span>
+    </div>
+
+    <!-- Global Error Banner -->
+    <div x-show="errorMsg" x-cloak class="mb-4 rounded-lg border border-rose-700 bg-rose-950/60 p-3 text-sm text-rose-200">
+      <span x-text="errorMsg"></span>
+    </div>
+
+    <!-- ======================================================
+         ABA 1: VISÃO GERAL
+         ====================================================== -->
+    <section x-show="tab === 'overview'" x-cloak class="space-y-5">
+
+      <!-- Banner INMET -->
+      <template x-if="overview && overview.inmet_alerts && overview.inmet_alerts.length > 0">
+        <div class="space-y-2">
+          <template x-for="alert in overview.inmet_alerts" :key="alert.id">
+            <div class="rounded-xl border border-amber-600/80 bg-amber-950/50 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xl">🚨</span>
+                  <span class="font-bold text-amber-300" x-text="'INMET — ' + alert.severity + ': ' + alert.event"></span>
+                </div>
+                <span class="text-xs text-amber-200/80" x-text="(alert.start || '') + ' → ' + (alert.end || '')"></span>
+              </div>
+              <template x-if="alert.risks && alert.risks.length">
+                <p class="mt-2 text-xs text-amber-100/90" x-text="alert.risks.join(' • ')"></p>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <template x-if="overview && overview.inmet_status === 'unavailable'">
+        <div class="rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-xs text-slate-400">
+          ℹ️ API do INMET temporariamente indisponível — exibindo último cache sem afetar o restante do painel.
+        </div>
+      </template>
+
+      <!-- Card Principal: Veredito + Seeing + Transparência + Orvalho + Crepúsculos -->
+      <div class="card p-5" x-show="overview">
+        <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span>Veredito da Noite</span>
+              <span>•</span>
+              <span x-text="'Janela ' + (overview?.tonight_score?.window || '')"></span>
+              <template x-if="overview?.best_hour">
+                <span class="badge-nv rounded-full bg-sky-950 px-2 py-0.5 text-[11px] normal-case text-sky-300"
+                      x-text="'Melhor hora: ' + overview.best_hour.hhmm + ' (Score ' + overview.best_hour.score + ')'"></span>
+              </template>
+            </div>
+
+            <h2 class="text-2xl font-bold text-white">
+              Vale montar a luneta?
+              <span class="ml-2 text-lg font-semibold" :class="scoreTextClass(overview?.tonight_score?.score)"
+                    x-text="overview?.tonight_score?.label"></span>
+            </h2>
+            <p class="text-sm text-slate-300" x-text="overview?.tonight_score?.verdict"></p>
+
+            <!-- Seeing + Transparência + Orvalho -->
+            <div class="grid gap-2 pt-1 sm:grid-cols-3">
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+                <p class="text-[11px] uppercase text-slate-400">✨ Seeing (Planetas/Lua)</p>
+                <p class="mt-0.5 text-sm font-bold text-white">
+                  <span x-text="overview?.seeing?.label"></span>
+                  <span class="ml-1 text-xs font-normal text-sky-400" x-text="'(' + overview?.seeing?.rating + '/5)'"></span>
+                </p>
+                <p class="text-[11px] text-slate-400" x-text="'Jet Stream: ' + overview?.seeing?.jet_stream_kmh + ' km/h'"></p>
+              </div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+                <p class="text-[11px] uppercase text-slate-400">🌌 Transparência (Nebulosas)</p>
+                <p class="mt-0.5 text-sm font-bold text-white">
+                  <span x-text="overview?.transparency?.label"></span>
+                  <span class="ml-1 text-xs font-normal text-sky-400" x-text="'(' + overview?.transparency?.rating + '/5)'"></span>
+                </p>
+                <p class="text-[11px] text-slate-400" x-text="'Visibilidade: ' + overview?.transparency?.visibility_km + ' km'"></p>
+              </div>
+              <div class="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+                <p class="text-[11px] uppercase text-slate-400">💧 Orvalho nas Lentes</p>
+                <p class="mt-0.5 text-sm font-bold" :class="dewTextClass(overview?.dew_risk?.level)"
+                   x-text="overview?.dew_risk?.label"></p>
+                <p class="text-[11px] text-slate-400"
+                   x-text="overview?.dew_risk?.spread_c !== null ? ('Margem: ' + overview.dew_risk.spread_c + '°C (orvalho ' + overview.dew_risk.dew_point_c + '°C)') : 'N/D'"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Score Circle -->
+          <div class="flex shrink-0 flex-col items-center">
+            <div class="flex h-28 w-28 flex-col items-center justify-center rounded-2xl border-2"
+                 :class="scoreBoxClass(overview?.tonight_score?.score)">
+              <span class="text-4xl font-extrabold" x-text="overview?.tonight_score?.score ?? '--'"></span>
+              <span class="text-[11px] uppercase tracking-wider opacity-80">/ 100</span>
+            </div>
+            <span class="mt-1.5 text-[11px] text-slate-400" x-text="'Bortle ' + (overview?.location?.bortle_class ?? 7)"></span>
+          </div>
+        </div>
+
+        <!-- Relógio de Crepúsculos Reais -->
+        <div class="mt-4 border-t border-slate-800/80 pt-3" x-show="overview?.twilights">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-slate-300">🌇 Crepúsculos Hoje:</span>
+            <div class="flex flex-wrap gap-3 text-slate-300">
+              <span>Pôr do Sol: <strong class="text-white" x-text="overview?.twilights?.sunset || '--'"></strong></span>
+              <span>Civil (-6°): <strong class="text-white" x-text="overview?.twilights?.civil_end || '--'"></strong></span>
+              <span>Náutico (-12°): <strong class="text-white" x-text="overview?.twilights?.nautical_end || '--'"></strong></span>
+              <span class="text-sky-400">🌑 Escuridão Total (-18°): <strong x-text="(overview?.twilights?.astronomical_dark_start || '--') + ' → ' + (overview?.twilights?.astronomical_dark_end || '--')"></strong></span>
+              <span>🌅 Nascer: <strong class="text-white" x-text="overview?.twilights?.sunrise || '--'"></strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grade Semáforo Hora a Hora (estilo Clear Outside) -->
+      <div class="card p-4" x-show="(overview?.hourly_strip || []).length > 0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-white">🚦 Semáforo Hora a Hora (Próximas 18h)</h3>
+          <span class="text-[11px] text-slate-400">Nota 0–100 • ☁️ Nuvens • 🌧️ Chance de chuva • ✨ Seeing (1–5) • Borda azul = seu horário</span>
+        </div>
+        <div class="mt-3 flex gap-2 overflow-x-auto pb-1">
+          <template x-for="h in (overview?.hourly_strip || [])" :key="h.time">
+            <div class="traffic-cell flex min-w-[74px] flex-col items-center rounded-xl border p-2 text-center"
+                 :class="[trafficBgClass(h.score), h.in_obs_window ? 'ring-2 ring-sky-400/70' : '']">
+              <span class="text-[11px] font-bold text-white" x-text="h.hhmm"></span>
+              <span class="mt-1 text-base font-extrabold" :class="scoreTextClass(h.score)" x-text="h.score"></span>
+              <span class="text-[10px] text-slate-300" x-text="'☁️ ' + Math.round(h.cloud_cover ?? 0) + '%'"></span>
+              <span class="text-[10px] text-slate-400" x-text="'🌧️ ' + Math.round(h.precipitation_probability ?? 0) + '%'"></span>
+              <span class="text-[10px] text-slate-400" x-text="'✨ ' + h.seeing_rating + '/5'"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- 4 Cards Resumo -->
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" x-show="overview">
+        <!-- Clima Agora -->
+        <div class="card p-4">
+          <p class="text-xs uppercase tracking-wider text-slate-400">Clima Agora</p>
+          <div class="mt-2 flex items-center justify-between">
+            <span class="text-3xl font-bold text-white" x-text="fmtNum(overview?.current_weather?.temperature_2m, '°C')"></span>
+            <span class="text-3xl" x-text="overview?.current_weather?.weather_icon || '☁️'"></span>
+          </div>
+          <p class="mt-1 text-sm text-slate-300" x-text="overview?.current_weather?.weather_label || '-'"></p>
+          <div class="mt-3 grid grid-cols-2 gap-1 text-xs text-slate-400">
+            <span>Sensação: <strong class="text-slate-200" x-text="fmtNum(overview?.current_weather?.apparent_temperature, '°C')"></strong></span>
+            <span>Umidade: <strong class="text-slate-200" x-text="fmtNum(overview?.current_weather?.relative_humidity_2m, '%')"></strong></span>
+            <span>Nuvens: <strong class="text-slate-200" x-text="fmtNum(overview?.current_weather?.cloud_cover, '%')"></strong></span>
+            <span>Rajadas: <strong class="text-slate-200" x-text="fmtNum(overview?.current_weather?.wind_gusts_10m, ' km/h')"></strong></span>
+          </div>
+        </div>
+
+        <!-- Qualidade do Ar -->
+        <div class="card p-4">
+          <p class="text-xs uppercase tracking-wider text-slate-400">Qualidade do Ar (US AQI)</p>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span class="text-3xl font-bold text-white" x-text="overview?.air_quality?.us_aqi ?? '--'"></span>
+            <span class="text-sm font-medium text-emerald-400" x-text="overview?.air_quality?.category?.label || '-'"></span>
+          </div>
+          <div class="mt-4 space-y-1 text-xs text-slate-400">
+            <div class="flex justify-between"><span>PM2.5</span><strong class="text-slate-200" x-text="fmtNum(overview?.air_quality?.pm2_5, ' µg/m³')"></strong></div>
+            <div class="flex justify-between"><span>PM10</span><strong class="text-slate-200" x-text="fmtNum(overview?.air_quality?.pm10, ' µg/m³')"></strong></div>
+            <div class="flex justify-between"><span>Poeira</span><strong class="text-slate-200" x-text="fmtNum(overview?.air_quality?.dust, ' µg/m³')"></strong></div>
+          </div>
+        </div>
+
+        <!-- Fase da Lua -->
+        <div class="card p-4">
+          <p class="text-xs uppercase tracking-wider text-slate-400">Fase da Lua</p>
+          <div class="mt-2 flex items-center justify-between">
+            <div>
+              <p class="text-lg font-bold text-white" x-text="overview?.moon?.phase_name || '-'"></p>
+              <p class="text-sm text-sky-400" x-text="fmtNum(overview?.moon?.illumination_pct, '% iluminada')"></p>
+              <p class="text-[11px] text-slate-400" x-text="'Distância: ' + (overview?.moon?.distance_label || '-')"></p>
+            </div>
+            <span class="text-4xl" x-text="overview?.moon?.phase_icon || '🌙'"></span>
+          </div>
+          <div class="mt-3 space-y-1 text-xs text-slate-400">
+            <template x-for="ph in (overview?.moon?.upcoming_phases || []).slice(0,2)" :key="ph.iso">
+              <div class="flex justify-between">
+                <span x-text="ph.icon + ' ' + ph.name"></span>
+                <strong class="text-slate-200" x-text="ph.date"></strong>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Próxima ISS/Tiangong + Chuva de Meteoros -->
+        <div class="card p-4">
+          <p class="text-xs uppercase tracking-wider text-slate-400">🛰️ Estações & Meteoros</p>
+          <template x-if="overview?.next_iss">
+            <div class="mt-2">
+              <p class="text-xs font-semibold text-slate-300" x-text="overview.next_iss.icon + ' ' + overview.next_iss.satellite"></p>
+              <p class="font-mono text-2xl font-bold text-sky-400" x-text="issCountdown"></p>
+              <p class="text-xs text-slate-300" x-text="overview.next_iss.date_label + ' ' + overview.next_iss.start_hhmm + ' • ' + overview.next_iss.max_elevation_deg + '° ' + overview.next_iss.direction"></p>
+            </div>
+          </template>
+          <template x-if="!overview?.next_iss">
+            <p class="mt-2 text-xs text-slate-400">Sem passagem visível de ISS/Tiangong nos próximos 7 dias.</p>
+          </template>
+
+          <template x-if="overview?.next_meteor_shower">
+            <div class="mt-3 border-t border-slate-800 pt-2 text-xs">
+              <p class="font-semibold text-amber-300">
+                ☄️ <span x-text="overview.next_meteor_shower.name"></span>
+                <span class="text-slate-400 font-normal" x-text="overview.next_meteor_shower.days_until <= 0 ? '(PICO AGORA!)' : ('em ' + overview.next_meteor_shower.days_until + 'd')"></span>
+              </p>
+              <p class="text-[11px] text-slate-400" x-text="'Pico ' + overview.next_meteor_shower.peak_date + ' • ZHR ~' + overview.next_meteor_shower.zhr + '/h • Lua ' + overview.next_meteor_shower.moon_illumination_pct + '%'"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Na sua sacada / campo hoje -->
+      <div class="card p-5" x-show="overview">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-white"
+              x-text="overview?.balcony?.site_type === 'open_sky' ? '🪐 Astros visíveis hoje (Céu Aberto 360°)' : '🪐 Na sua sacada hoje à noite'"></h3>
+          <span class="text-xs text-slate-400" x-text="fieldSummary(overview?.balcony)"></span>
+        </div>
+
+        <template x-if="(overview?.tonight_balcony || []).length === 0">
+          <p class="mt-3 text-sm text-slate-400">Nenhum planeta/Lua cruza a janela configurada nas próximas horas noturnas.</p>
+        </template>
+
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" x-show="(overview?.tonight_balcony || []).length > 0">
+          <template x-for="w in (overview?.tonight_balcony || [])" :key="w.event_key">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xl" x-text="w.icon"></span>
+                  <div>
+                    <span class="font-semibold text-white" x-text="w.target_name"></span>
+                    <span x-show="w.magnitude !== null" class="ml-1 text-[11px] text-slate-400" x-text="'mag ' + (w.magnitude > 0 ? '+' : '') + w.magnitude"></span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="badge-nv rounded-full px-2 py-0.5 text-xs font-semibold"
+                        :class="scoreBadgeClass(w.score)"
+                        x-text="w.score !== null ? ('Score ' + w.score) : 'N/D'"></span>
+                  <button @click="openAimPlanet(w)" title="Abrir guia visual de como mirar"
+                          class="shrink-0 whitespace-nowrap rounded-lg border border-sky-700/70 bg-sky-950/40 px-2 py-0.5 text-xs font-medium text-sky-300 hover:bg-sky-900/60">
+                    🎯 Mirar
+                  </button>
+                  <button @click="toggleFavoritePlanet(w)" :title="isFav(w.event_key) ? 'Remover da Agenda' : 'Salvar na Minha Agenda'"
+                          class="rounded-lg border border-slate-700 px-1.5 py-0.5 text-xs hover:bg-slate-800"
+                          :class="isFav(w.event_key) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'">
+                    <span x-text="isFav(w.event_key) ? '★' : '☆'"></span>
+                  </button>
+                </div>
+              </div>
+              <p class="mt-2 text-xs text-slate-300">
+                Janela: <strong x-text="w.enter_hhmm + ' → ' + w.exit_hhmm"></strong>
+                (pico <span x-text="w.peak_hhmm + ' • ' + w.peak_altitude_deg + '° ' + w.peak_compass"></span>)
+              </p>
+              <p class="mt-1 text-[11px] text-slate-400" x-text="w.tip"></p>
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                <span class="text-slate-400" x-text="'☁️ ' + fmtNum(w.cloud_cover_pct, '%')"></span>
+                <span class="text-slate-400" x-text="'📏 ' + w.angular_diameter_arcsec + '&quot;'"></span>
+                <span x-show="w.in_obs_hours" class="badge-nv rounded bg-sky-950 px-1.5 py-0.5 text-sky-300">⭐ No horário</span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         ABA 2: ASTRONOMIA, CÉU PROFUNDO & ESTAÇÕES
+         ====================================================== -->
+    <section x-show="tab === 'astronomy'" x-cloak class="space-y-6">
+      <div class="grid gap-6 lg:grid-cols-3" x-show="astroData">
+        <!-- Bússola 2D SVG com ANEL DE ALTITUDE -->
+        <div class="card flex flex-col items-center p-5">
+          <h3 class="self-start text-base font-bold text-white">🧭 Bússola do Campo de Visão</h3>
+          <p class="self-start text-xs text-slate-400" x-text="fieldSummary(astroData?.balcony)"></p>
+
+          <svg viewBox="0 0 260 260" class="my-4 h-64 w-64">
+            <circle cx="130" cy="130" r="100" fill="none" stroke="#334155" stroke-width="1.5" />
+            <circle cx="130" cy="130" r="66.7" fill="none" stroke="#1e293b" stroke-dasharray="4 4" />
+            <circle cx="130" cy="130" r="33.3" fill="none" stroke="#1e293b" stroke-dasharray="4 4" />
+            <line x1="130" y1="24" x2="130" y2="236" stroke="#1e293b" stroke-width="1" />
+            <line x1="24" y1="130" x2="236" y2="130" stroke="#1e293b" stroke-width="1" />
+
+            <!-- Anel real da sacada / céu aberto (altitude_min..altitude_max) -->
+            <path :d="balconyRingPath(astroData?.balcony)" fill-rule="evenodd"
+                  :fill="nightVision ? 'rgba(220,38,38,0.22)' : 'rgba(56,189,248,0.20)'"
+                  :stroke="nightVision ? '#dc2626' : '#38bdf8'" stroke-width="1.8" />
+
+            <text x="130" y="18" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">N (0°)</text>
+            <text x="245" y="134" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">L</text>
+            <text x="130" y="252" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">S</text>
+            <text x="14" y="134" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">O</text>
+            <text x="134" y="67" fill="#475569" font-size="8">60°</text>
+            <text x="134" y="100" fill="#475569" font-size="8">30°</text>
+
+            <!-- Astros acima do horizonte agora -->
+            <template x-for="obj in (astroData?.astronomy?.current_positions || []).filter(p => p.above_horizon)" :key="obj.id">
+              <g>
+                <circle :cx="polarX(obj.azimuth_deg, obj.altitude_deg)" :cy="polarY(obj.azimuth_deg, obj.altitude_deg)"
+                        r="5.5" :fill="obj.in_balcony_now ? (nightVision ? '#ef4444' : '#34d399') : (nightVision ? '#991b1b' : '#f59e0b')" />
+                <text :x="polarX(obj.azimuth_deg, obj.altitude_deg) + 8"
+                      :y="polarY(obj.azimuth_deg, obj.altitude_deg) + 4"
+                      fill="#e2e8f0" font-size="10" x-text="obj.name"></text>
+              </g>
+            </template>
+          </svg>
+
+          <!-- Posições + Magnitude + Diâmetro -->
+          <div class="w-full space-y-1.5 text-xs">
+            <template x-for="obj in (astroData?.astronomy?.current_positions || [])" :key="obj.id">
+              <div class="flex items-center justify-between border-b border-slate-800/70 py-1">
+                <div>
+                  <span class="font-medium text-white" x-text="obj.icon + ' ' + obj.name"></span>
+                  <span x-show="obj.magnitude !== null" class="ml-1 text-[10px] text-slate-400"
+                        x-text="'(mag ' + (obj.magnitude > 0 ? '+' : '') + obj.magnitude + ' • ' + obj.angular_diameter_arcsec + '&quot;)'"></span>
+                </div>
+                <span class="font-mono text-[11px] text-slate-300"
+                      x-text="obj.above_horizon ? (obj.altitude_deg + '° ' + obj.compass) : 'Abaixo'"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Tabela 7 dias: Lua & Planetas (Cards no Mobile + Tabela no Desktop) -->
+        <div class="card min-w-0 p-4 sm:p-5 lg:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-bold text-white">🔭 Lua & Planetas no seu Campo — 7 Dias</h3>
+            <span class="text-xs text-slate-400">🎯 Mirar • ☆ Salvar na Agenda</span>
+          </div>
+
+          <!-- Lista em Cards para Mobile (< md) -->
+          <div class="mt-3 max-h-[480px] space-y-2.5 overflow-y-auto md:hidden">
+            <template x-for="w in (astroData?.astronomy?.balcony_windows || [])" :key="'mob_' + w.event_key">
+              <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="truncate font-bold text-white">
+                      <span x-text="w.icon + ' ' + w.target_name"></span>
+                      <span x-show="w.in_obs_hours"> ⭐</span>
+                    </p>
+                    <p class="text-[11px] text-slate-400" x-text="w.weekday + ' ' + w.date_label + ' • ' + w.enter_hhmm + ' → ' + w.exit_hhmm"></p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    <span class="badge-nv rounded px-1.5 py-0.5 text-[11px] font-semibold" :class="scoreBadgeClass(w.score)" x-text="w.score ?? '-'"></span>
+                    <button @click="openAimPlanet(w)"
+                            class="whitespace-nowrap rounded border border-sky-700/70 bg-sky-950/40 px-2 py-1 text-[11px] font-medium text-sky-300">🎯 Mirar</button>
+                    <button @click="toggleFavoritePlanet(w)"
+                            class="rounded border border-slate-700 px-2 py-1 text-[11px]"
+                            :class="isFav(w.event_key) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'"
+                            x-text="isFav(w.event_key) ? '★' : '☆'"></button>
+                  </div>
+                </div>
+                <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                  <span x-text="'Pico: ' + w.peak_hhmm + ' (' + w.peak_altitude_deg + '° ' + w.peak_compass + ')'"></span>
+                  <span x-text="'☁️ ' + fmtNum(w.cloud_cover_pct, '%')"></span>
+                  <span x-show="w.magnitude !== null" x-text="'Mag ' + (w.magnitude > 0 ? '+' : '') + w.magnitude + ' • ' + w.angular_diameter_arcsec + '&quot;'"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Tabela completa para Desktop (md+) -->
+          <div class="mt-3 hidden max-h-[480px] overflow-auto md:block">
+            <table class="w-full text-left text-xs">
+              <thead class="sticky top-0 bg-slate-900 text-slate-400">
+                <tr>
+                  <th class="px-2 py-2">Dia</th>
+                  <th class="px-2 py-2">Astro</th>
+                  <th class="px-2 py-2">Entrada → Saída</th>
+                  <th class="px-2 py-2">Pico</th>
+                  <th class="px-2 py-2">Brilho / Tam.</th>
+                  <th class="px-2 py-2">Nuvens</th>
+                  <th class="px-2 py-2">Score</th>
+                  <th class="px-2 py-2 text-center">Ações</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800">
+                <template x-for="w in (astroData?.astronomy?.balcony_windows || [])" :key="w.event_key">
+                  <tr class="hover:bg-slate-800/40">
+                    <td class="whitespace-nowrap px-2 py-2 text-slate-300" x-text="w.weekday + ' ' + w.date_label"></td>
+                    <td class="whitespace-nowrap px-2 py-2 font-medium text-white">
+                      <span x-text="w.icon + ' ' + w.target_name"></span>
+                      <span x-show="w.in_obs_hours" title="Coincide com seu horário de observação"> ⭐</span>
+                    </td>
+                    <td class="whitespace-nowrap px-2 py-2 font-mono" x-text="w.enter_hhmm + ' → ' + w.exit_hhmm"></td>
+                    <td class="whitespace-nowrap px-2 py-2 font-mono" x-text="w.peak_hhmm + ' (' + w.peak_altitude_deg + '° ' + w.peak_compass + ')'"></td>
+                    <td class="whitespace-nowrap px-2 py-2 text-slate-300"
+                        x-text="(w.magnitude !== null ? ((w.magnitude > 0 ? '+' : '') + w.magnitude) : '-') + ' / ' + w.angular_diameter_arcsec + '&quot;'"></td>
+                    <td class="px-2 py-2" x-text="fmtNum(w.cloud_cover_pct, '%')"></td>
+                    <td class="px-2 py-2">
+                      <span class="badge-nv rounded px-1.5 py-0.5 font-semibold" :class="scoreBadgeClass(w.score)"
+                            x-text="w.score ?? '-'"></span>
+                    </td>
+                    <td class="whitespace-nowrap px-2 py-2 text-center">
+                      <button @click="openAimPlanet(w)" title="Guia visual de apontamento"
+                              class="mr-1 rounded border border-sky-700/70 bg-sky-950/40 px-1.5 py-0.5 text-xs text-sky-300 hover:bg-sky-900/60">🎯</button>
+                      <button @click="toggleFavoritePlanet(w)"
+                              class="rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
+                              :class="isFav(w.event_key) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'"
+                              x-text="isFav(w.event_key) ? '★' : '☆'"></button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alvos de Céu Profundo (Hemisfério Sul) -->
+      <div class="card p-5" x-show="astroData">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold text-white">🌌 Alvos de Céu Profundo & Estrelas Clássicas (Hoje no seu Campo)</h3>
+            <p class="text-xs text-slate-400">Selecionados especialmente para binóculo e lunetas iniciantes no Hemisfério Sul (Brasil).</p>
+          </div>
+          <span class="text-xs text-slate-400" x-text="'Seu céu configurado: Bortle ' + (astroData?.location?.bortle_class ?? 7)"></span>
+        </div>
+
+        <template x-if="(astroData?.astronomy?.dso_tonight || []).length === 0">
+          <p class="mt-3 text-sm text-slate-400">Nenhum alvo do catálogo entra na janela configurada esta noite.</p>
+        </template>
+
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" x-show="(astroData?.astronomy?.dso_tonight || []).length > 0">
+          <template x-for="dso in (astroData?.astronomy?.dso_tonight || [])" :key="dso.event_key">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="font-semibold text-white" x-text="'✨ ' + dso.name"></p>
+                  <p class="text-[11px] text-sky-400" x-text="dso.catalog + ' • ' + dso.type + ' • mag ' + dso.magnitude"></p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button @click="openAimDso(dso)" title="Guia visual de como mirar"
+                          class="whitespace-nowrap rounded border border-sky-700/70 bg-sky-950/40 px-2 py-0.5 text-xs text-sky-300 hover:bg-sky-900/60">🎯 Mirar</button>
+                  <button @click="toggleFavoriteDso(dso)"
+                          class="shrink-0 rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
+                          :class="isFav(dso.event_key) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'"
+                          x-text="isFav(dso.event_key) ? '★' : '☆'"></button>
+                </div>
+              </div>
+              <p class="mt-2 text-xs text-slate-300"
+                 x-text="'Janela: ' + dso.enter_hhmm + ' → ' + dso.exit_hhmm + ' (pico ' + dso.peak_altitude_deg + '° ' + dso.peak_compass + ')'"></p>
+              <p class="mt-1 text-[11px] text-slate-400" x-text="dso.tip"></p>
+              <div class="mt-2">
+                <span x-show="dso.bortle_friendly" class="badge-nv rounded bg-emerald-950 px-2 py-0.5 text-[10px] text-emerald-300">✅ Compatível com seu Bortle</span>
+                <span x-show="!dso.bortle_friendly" class="badge-nv rounded bg-amber-950 px-2 py-0.5 text-[10px] text-amber-300"
+                      x-text="'⚠️ Melhor em céu ≤ Bortle ' + dso.max_bortle"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Passagens Visíveis: ISS + Tiangong -->
+      <div class="card p-5" x-show="astroData">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-white">🛰️ Passagens Visíveis — ISS & Estação Tiangong (7 Dias)</h3>
+          <span class="text-xs text-slate-400">Sol &lt; -6° e estação iluminada • Acima de 10°</span>
+        </div>
+
+        <template x-if="(astroData?.iss?.passes || []).length === 0">
+          <p class="mt-3 text-sm text-slate-400">Nenhuma passagem visível da ISS ou Tiangong nos próximos 7 dias para esta latitude.</p>
+        </template>
+
+        <!-- Mobile Cards ISS/Tiangong -->
+        <div class="mt-3 space-y-2.5 md:hidden" x-show="(astroData?.iss?.passes || []).length > 0">
+          <template x-for="p in (astroData?.iss?.passes || [])" :key="'mobsat_' + p.id">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <p class="font-bold text-white" x-text="p.icon + ' ' + p.satellite"></p>
+                  <p class="text-[11px] text-slate-400" x-text="p.date_label + ' • ' + p.start_hhmm + ' → ' + p.end_hhmm + ' (' + p.duration_label + ')'"></p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button @click="openAimSat(p)" class="whitespace-nowrap rounded border border-sky-700/70 bg-sky-950/40 px-2 py-1 text-[11px] text-sky-300">🎯 Mirar</button>
+                  <button @click="toggleFavoriteSat(p)" class="rounded border border-slate-700 px-2 py-1 text-[11px]"
+                          :class="isFav(p.event_key) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'"
+                          x-text="isFav(p.event_key) ? '★' : '☆'"></button>
+                </div>
+              </div>
+              <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                <span class="font-semibold text-sky-400" x-text="'Elev. máx: ' + p.max_elevation_deg + '°'"></span>
+                <span x-text="'Dir: ' + p.direction"></span>
+                <span x-text="'☁️ ' + fmtNum(p.cloud_cover_pct, '%')"></span>
+                <span x-show="p.in_balcony_window" class="badge-nv rounded bg-emerald-950 px-1.5 py-0.5 text-emerald-300">Na sacada</span>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div class="mt-3 hidden overflow-x-auto md:block" x-show="(astroData?.iss?.passes || []).length > 0">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900 text-slate-400">
+              <tr>
+                <th class="px-2 py-2">Estação</th>
+                <th class="px-2 py-2">Data</th>
+                <th class="px-2 py-2">Início → Pico → Fim</th>
+                <th class="px-2 py-2">Elev. Máx</th>
+                <th class="px-2 py-2">Direção</th>
+                <th class="px-2 py-2">Duração</th>
+                <th class="px-2 py-2">Nuvens</th>
+                <th class="px-2 py-2">No Campo</th>
+                <th class="px-2 py-2 text-center">Agenda</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+              <template x-for="p in (astroData?.iss?.passes || [])" :key="p.id">
+                <tr class="hover:bg-slate-800/40">
+                  <td class="whitespace-nowrap px-2 py-2 font-medium text-white" x-text="p.icon + ' ' + p.satellite"></td>
+                  <td class="px-2 py-2" x-text="p.date_label"></td>
+                  <td class="whitespace-nowrap px-2 py-2 font-mono" x-text="p.start_hhmm + ' → ' + p.culmination_hhmm + ' → ' + p.end_hhmm"></td>
+                  <td class="px-2 py-2 font-bold text-sky-400" x-text="p.max_elevation_deg + '°'"></td>
+                  <td class="px-2 py-2" x-text="p.direction"></td>
+                  <td class="px-2 py-2" x-text="p.duration_label"></td>
+                  <td class="px-2 py-2" x-text="fmtNum(p.cloud_cover_pct, '%')"></td>
+                  <td class="px-2 py-2">
+                    <span x-show="p.in_balcony_window" class="badge-nv rounded bg-emerald-950 px-2 py-0.5 text-emerald-300">Sim</span>
+                    <span x-show="!p.in_balcony_window" class="text-slate-500">Não</span>
+                  </td>
+                  <td class="whitespace-nowrap px-2 py-2 text-center">
+                    <button @click="openAimSat(p)" title="Guia visual da trajetória"
+                            class="mr-1 rounded border border-sky-700/70 bg-sky-950/40 px-1.5 py-0.5 text-xs text-sky-300 hover:bg-sky-900/60">🎯</button>
+                    <button @click="toggleFavoriteSat(p)"
+                            class="rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
+                            :class="isFav(p.event_key) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'"
+                            x-text="isFav(p.event_key) ? '★' : '☆'"></button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Calendário de Chuvas de Meteoros -->
+      <div class="card p-5" x-show="astroData">
+        <h3 class="text-base font-bold text-white">☄️ Próximas Chuvas de Meteoros (Visíveis no Brasil)</h3>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <template x-for="m in (astroData?.astronomy?.meteor_showers || [])" :key="m.id">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5"
+                 :class="m.is_active_now ? 'border-amber-500/70' : ''">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="font-bold text-white" x-text="'☄️ ' + m.name"></p>
+                  <p class="text-xs text-amber-300"
+                     x-text="'Pico: ' + m.peak_date + (m.days_until <= 0 ? ' (ATIVO AGORA!)' : (' • em ' + m.days_until + ' dias'))"></p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button @click="openAimMeteor(m)" title="Para onde olhar"
+                          class="whitespace-nowrap rounded border border-sky-700/70 bg-sky-950/40 px-2 py-0.5 text-xs text-sky-300 hover:bg-sky-900/60">🎯 Olhar</button>
+                  <button @click="toggleFavoriteMeteor(m)"
+                          class="shrink-0 rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
+                          :class="isFav(m.id) ? 'border-amber-500/60 bg-amber-950/50 text-amber-300' : 'text-slate-400'"
+                          x-text="isFav(m.id) ? '★' : '☆'"></button>
+                </div>
+              </div>
+              <p class="mt-2 text-xs text-slate-300" x-text="'Taxa (ZHR): ~' + m.zhr + ' meteoros/h • Radiante: ' + m.radiant"></p>
+              <p class="mt-1 text-xs text-slate-400" x-text="'🌙 Lua no pico: ' + m.moon_illumination_pct + '% — ' + m.moon_condition"></p>
+              <p class="mt-1 text-[11px] text-slate-400" x-text="m.note"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         ABA 3: MINHA AGENDA (FAVORITOS + .ICS + NOTAS)
+         ====================================================== -->
+    <section x-show="tab === 'agenda'" x-cloak class="space-y-5">
+      <div class="card flex flex-wrap items-center justify-between gap-3 p-5">
+        <div>
+          <h2 class="text-lg font-bold text-white">📅 Minha Agenda de Observação</h2>
+          <p class="text-xs text-slate-400">
+            Favorite qualquer planeta, alvo de céu profundo, passagem da ISS/Tiangong ou chuva de meteoros clicando em ☆. O Telegram também pode te avisar antes do início!
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a href="/api/agenda.ics" download="astroclima-agenda.ics"
+             class="nv-accent rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-500">
+            📥 Exportar Calendário (.ics)
+          </a>
+        </div>
+      </div>
+
+      <template x-if="agendaItems.length === 0">
+        <div class="card p-8 text-center">
+          <p class="text-3xl">⭐</p>
+          <p class="mt-2 text-sm font-semibold text-white">Sua agenda está vazia</p>
+          <p class="mt-1 text-xs text-slate-400">Vá na aba <strong>Visão Geral</strong> ou <strong>Astronomia & Céu Profundo</strong> e clique na estrelinha ☆ ao lado de qualquer evento para agendar aqui.</p>
+        </div>
+      </template>
+
+      <div class="space-y-3" x-show="agendaItems.length > 0">
+        <template x-for="item in agendaItems" :key="item.event_key">
+          <div class="card p-4" :class="item.completed ? 'opacity-60' : ''">
+            <div class="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xl" x-text="item.icon"></span>
+                  <h3 class="font-bold text-white" :class="item.completed ? 'line-through' : ''" x-text="item.title"></h3>
+                  <span class="badge-nv rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300"
+                        x-text="item.date_label + ' • ' + item.start_hhmm + (item.end_hhmm ? ('–' + item.end_hhmm) : '')"></span>
+                  <span x-show="item.score !== null && item.score !== undefined"
+                        class="badge-nv rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                        :class="scoreBadgeClass(item.score)"
+                        x-text="'Score ' + item.score + ' (☁️ ' + fmtNum(item.cloud_cover_pct, '%') + ')'"></span>
+                </div>
+                <p class="text-xs text-slate-300" x-text="item.subtitle"></p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button x-show="item.peak_azimuth_deg !== null && item.peak_azimuth_deg !== undefined"
+                        @click="openAimAgenda(item)"
+                        class="rounded-lg border border-sky-700/70 bg-sky-950/40 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-900/60">
+                  🎯 Como Mirar
+                </button>
+                <button @click="toggleAgendaDone(item)"
+                        class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800"
+                        x-text="item.completed ? '↩️ Reabrir' : '✅ Observado'"></button>
+                <button @click="removeAgendaItem(item.event_key)"
+                        class="rounded-lg border border-rose-800/70 bg-rose-950/40 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950">
+                  🗑️ Remover
+                </button>
+              </div>
+            </div>
+
+            <!-- Campo de anotação pessoal / diário -->
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input type="text" x-model="item.notes"
+                     placeholder="Anotação pessoal (ex: testar ocular 10mm, levar filtro lunar, o que consegui ver...)"
+                     class="w-full rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-200" />
+              <button @click="saveAgendaNote(item)"
+                      class="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
+                💾 Salvar nota
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         ABA 4: CLIMA & RADAR
+         ====================================================== -->
+    <section x-show="tab === 'weather'" x-cloak class="space-y-6">
+      <!-- Cards 7 dias -->
+      <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7" x-show="weatherData">
+        <template x-for="d in (weatherData?.forecast?.daily || [])" :key="d.date">
+          <div class="card flex flex-col justify-between p-3.5 text-center">
+            <div>
+              <p class="text-xs font-bold text-slate-200" x-text="formatDateBr(d.date)"></p>
+              <p class="mt-1.5 text-2xl" x-text="d.weather_icon"></p>
+              <p class="mt-1 min-h-[2rem] text-[11px] font-medium leading-tight text-slate-300" x-text="d.weather_label"></p>
+            </div>
+            <div class="mt-2 space-y-1 border-t border-slate-800/80 pt-2 text-[11px]">
+              <p class="text-sm font-bold text-white">
+                <span x-text="Math.round(d.temperature_2m_max) + '°'"></span>
+                <span class="font-normal text-slate-400" x-text="' / ' + Math.round(d.temperature_2m_min) + '°'"></span>
+              </p>
+              <p class="text-sky-400"
+                 x-text="'🌧️ Chuva: ' + (d.precipitation_probability_max ?? 0) + '%' + ((d.precipitation_sum || 0) > 0 ? (' (' + (Math.round(d.precipitation_sum * 10) / 10) + ' mm)') : '')"></p>
+              <p class="text-slate-400" x-text="'💨 Rajadas: ' + Math.round(d.wind_gusts_10m_max ?? 0) + ' km/h'"></p>
+              <p class="text-amber-300/90" x-text="'🌇 Pôr: ' + formatTimeShort(d.sunset)"></p>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Gráfico 48h Chart.js -->
+      <div class="card p-5">
+        <h3 class="text-base font-bold text-white">📊 Próximas 48h — Camadas de Nuvens, Chuva & Rajadas</h3>
+        <p class="text-xs text-slate-400">Nuvens baixas e médias bloqueiam o céu; cirros altos reduzem contraste em nebulosas.</p>
+        <div class="relative mt-4 h-72 w-full">
+          <canvas id="weatherChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Qualidade do Ar & Condições Ópticas -->
+      <div class="card p-5" x-show="weatherData?.air_quality?.current">
+        <h3 class="text-base font-bold text-white">🌬️ Qualidade do Ar, Seeing & Transparência</h3>
+        <div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <p class="text-xs text-slate-400">US AQI</p>
+            <p class="mt-1 text-2xl font-bold text-white" x-text="weatherData?.air_quality?.current?.us_aqi ?? '--'"></p>
+            <p class="text-xs text-emerald-400" x-text="weatherData?.air_quality?.current?.category?.label"></p>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <p class="text-xs text-slate-400">PM2.5 / PM10</p>
+            <p class="mt-1 text-lg font-bold text-white"
+               x-text="fmtNum(weatherData?.air_quality?.current?.pm2_5, '') + ' / ' + fmtNum(weatherData?.air_quality?.current?.pm10, '')"></p>
+            <p class="text-[11px] text-slate-400">µg/m³</p>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <p class="text-xs text-slate-400">Poeira</p>
+            <p class="mt-1 text-2xl font-bold text-white" x-text="fmtNum(weatherData?.air_quality?.current?.dust, ' µg/m³')"></p>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <p class="text-xs text-slate-400">✨ Seeing (Jet 250hPa)</p>
+            <p class="mt-1 text-lg font-bold text-white" x-text="(weatherData?.seeing?.label || '-') + ' (' + (weatherData?.seeing?.rating || '-') + '/5)'"></p>
+            <p class="text-[11px] text-slate-400" x-text="fmtNum(weatherData?.seeing?.jet_stream_kmh, ' km/h')"></p>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+            <p class="text-xs text-slate-400">🌌 Transparência</p>
+            <p class="mt-1 text-lg font-bold text-white" x-text="(weatherData?.transparency?.label || '-') + ' (' + (weatherData?.transparency?.rating || '-') + '/5)'"></p>
+            <p class="text-[11px] text-slate-400" x-text="'Visib. ' + fmtNum(weatherData?.transparency?.visibility_km, ' km')"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar Windy -->
+      <div class="card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-base font-bold text-white">🗺️ Radar Visual (Windy)</h3>
+          <div class="flex flex-wrap gap-2">
+            <button @click="windyLayer = 'radar'" :class="windyLayer === 'radar' ? 'active' : ''"
+                    class="tab-btn rounded-lg border border-slate-700 px-3 py-1 text-xs">🌧️ Chuva/Radar</button>
+            <button @click="windyLayer = 'wind'" :class="windyLayer === 'wind' ? 'active' : ''"
+                    class="tab-btn rounded-lg border border-slate-700 px-3 py-1 text-xs">💨 Vento</button>
+            <button @click="windyLayer = 'clouds'" :class="windyLayer === 'clouds' ? 'active' : ''"
+                    class="tab-btn rounded-lg border border-slate-700 px-3 py-1 text-xs">☁️ Nuvens</button>
+            <button @click="windyLayer = 'thunder'" :class="windyLayer === 'thunder' ? 'active' : ''"
+                    class="tab-btn rounded-lg border border-slate-700 px-3 py-1 text-xs">⚡ Raios</button>
+          </div>
+        </div>
+        <div class="mt-3 overflow-hidden rounded-xl border border-slate-800">
+          <iframe :src="windyUrl()" class="h-[460px] w-full" frameborder="0" loading="lazy"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         ABA 5: CONFIGURAÇÕES (BUSCA CIDADE + PERFIS + SELETOR VISUAL DE SACADA)
+         ====================================================== -->
+    <section x-show="tab === 'config'" x-cloak class="space-y-6">
+      <form @submit.prevent="saveConfig()" class="space-y-6" x-show="configForm">
+
+        <!-- Perfis de Localização -->
+        <div class="card p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-white">📌 Perfis de Localização (Casa / Chácara / Viagem)</h3>
+              <p class="text-xs text-slate-400">Alterne rapidamente entre sua sacada e outros locais de observação.</p>
+            </div>
+          </div>
+
+          <div class="mt-3 flex flex-wrap gap-2">
+            <template x-for="p in (configForm.profiles || [])" :key="p.id">
+              <div class="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs"
+                   :class="p.id === configForm.active_profile_id ? 'border-sky-500 bg-sky-950/50 text-sky-200' : 'border-slate-700 bg-slate-900 text-slate-300'">
+                <button type="button" @click="switchProfile(p.id)" class="font-semibold"
+                        x-text="(p.balcony?.site_type === 'open_sky' ? '🏡 ' : '🏢 ') + p.name + ' (' + p.location.city.split(',')[0] + ')'"></button>
+                <button type="button" x-show="(configForm.profiles || []).length > 1"
+                        @click="deleteProfile(p.id)" class="ml-1 text-rose-400 hover:text-rose-300" title="Excluir perfil">✕</button>
+              </div>
+            </template>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <input type="text" x-model="newProfileName" placeholder="Nome do novo perfil (ex: Chácara Céu Escuro)"
+                   class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white sm:w-64" />
+            <button type="button" @click="saveAsNewProfile()"
+                    class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
+              ➕ Salvar configurações atuais como Novo Perfil
+            </button>
+          </div>
+        </div>
+
+        <!-- Localização com Busca Automática -->
+        <div class="card p-5">
+          <h3 class="text-base font-bold text-white">📍 Localização & Busca Automática (Cidade + IBGE)</h3>
+
+          <div class="mt-3 flex flex-wrap gap-2">
+            <input type="text" x-model="citySearchQuery" @keydown.enter.prevent="searchCity()"
+                   placeholder="Digite o nome da cidade (ex: Uberlândia, Caldas Novas, São Paulo...)"
+                   class="w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            <button type="button" @click="searchCity()" :disabled="searchingCity"
+                    class="nv-accent rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
+              <span x-show="!searchingCity">🔍 Buscar Cidade</span>
+              <span x-show="searchingCity" x-cloak>Buscando...</span>
+            </button>
+          </div>
+
+          <!-- Resultados da busca -->
+          <div x-show="cityResults.length > 0" x-cloak class="mt-2 divide-y divide-slate-800 rounded-lg border border-slate-700 bg-slate-900/90">
+            <template x-for="r in cityResults" :key="r.city + r.latitude">
+              <button type="button" @click="applyCityResult(r)"
+                      class="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-slate-800">
+                <span class="font-semibold text-white" x-text="r.city + ' (' + r.country + ')'"></span>
+                <span class="font-mono text-slate-400"
+                      x-text="r.latitude + ', ' + r.longitude + (r.ibge_code ? (' • IBGE ' + r.ibge_code) : '')"></span>
+              </button>
+            </template>
+          </div>
+
+          <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label class="text-xs text-slate-400">Cidade</label>
+              <input type="text" x-model="configForm.location.city" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Código IBGE (alertas INMET)</label>
+              <input type="text" x-model="configForm.location.ibge_code" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Fuso Horário</label>
+              <input type="text" x-model="configForm.location.timezone" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Poluição Luminosa (Bortle 1–9)</label>
+              <select x-model.number="configForm.location.bortle_class"
+                      class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white">
+                <option value="1">1 — Céu perfeitamente escuro</option>
+                <option value="2">2 — Sítio muito escuro</option>
+                <option value="3">3 — Zona rural</option>
+                <option value="4">4 — Rural / transição</option>
+                <option value="5">5 — Subúrbio</option>
+                <option value="6">6 — Subúrbio claro</option>
+                <option value="7">7 — Cidade média / bairro (padrão)</option>
+                <option value="8">8 — Centro urbano</option>
+                <option value="9">9 — Centro metropolitano</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Latitude</label>
+              <input type="number" step="0.0001" x-model.number="configForm.location.latitude" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Longitude</label>
+              <input type="number" step="0.0001" x-model.number="configForm.location.longitude" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Elevação (metros)</label>
+              <input type="number" step="1" x-model.number="configForm.location.elevation_m" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Seletor Visual do Campo de Visão (Prédio / Sacada vs Céu Aberto 360°) -->
+        <div class="card p-5">
+          <h3 class="text-base font-bold text-white">🧭 Tipo de Local & Direção da Sacada</h3>
+
+          <!-- Escolha Prédio vs Céu Aberto -->
+          <div class="mt-3 grid gap-3 sm:grid-cols-2">
+            <button type="button" @click="setSiteType('balcony')"
+                    :class="configForm.balcony.site_type === 'balcony' ? 'border-sky-500 bg-sky-950/40 text-white' : 'border-slate-700 bg-slate-900 text-slate-400'"
+                    class="rounded-xl border p-3.5 text-left transition">
+              <p class="font-bold">🏢 Apartamento / Sacada (ângulo limitado)</p>
+              <p class="mt-1 text-xs opacity-80">Escolha para qual lado a sacada olha, altura dos prédios da frente e limite do teto.</p>
+            </button>
+            <button type="button" @click="setSiteType('open_sky')"
+                    :class="configForm.balcony.site_type === 'open_sky' ? 'border-sky-500 bg-sky-950/40 text-white' : 'border-slate-700 bg-slate-900 text-slate-400'"
+                    class="rounded-xl border p-3.5 text-left transition">
+              <p class="font-bold">🏡 Casa / Terraço / Céu Aberto (360°)</p>
+              <p class="mt-1 text-xs opacity-80">Monitora todas as direções (0° a 360°) sem restrição de parede lateral.</p>
+            </button>
+          </div>
+
+          <div class="mt-5 grid gap-6 lg:grid-cols-3">
+            <!-- Controles + Presets -->
+            <div class="space-y-4 lg:col-span-2">
+              <!-- Botões rápidos de direção quando for sacada -->
+              <div x-show="configForm.balcony.site_type === 'balcony'">
+                <p class="text-xs font-semibold text-slate-300">Para qual lado sua sacada olha? (atalho rápido — ajusta ±70°)</p>
+                <div class="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-8">
+                  <button type="button" @click="applyDirectionPreset(0)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">N</button>
+                  <button type="button" @click="applyDirectionPreset(45)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">NE</button>
+                  <button type="button" @click="applyDirectionPreset(90)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">L</button>
+                  <button type="button" @click="applyDirectionPreset(135)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">SE</button>
+                  <button type="button" @click="applyDirectionPreset(180)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">S</button>
+                  <button type="button" @click="applyDirectionPreset(225)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">SO</button>
+                  <button type="button" @click="applyDirectionPreset(270)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">O</button>
+                  <button type="button" @click="applyDirectionPreset(315)" class="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold hover:border-sky-500">NO</button>
+                </div>
+              </div>
+
+              <!-- Sliders de Azimute -->
+              <div x-show="configForm.balcony.site_type === 'balcony'" class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label class="flex justify-between text-xs text-slate-300">
+                    <span>Canto Esquerdo (Azimute Mín)</span>
+                    <strong class="font-mono text-sky-400" x-text="configForm.balcony.azimuth_min + '°'"></strong>
+                  </label>
+                  <input type="range" min="0" max="360" step="5" x-model.number="configForm.balcony.azimuth_min" class="mt-1 w-full" />
+                </div>
+                <div>
+                  <label class="flex justify-between text-xs text-slate-300">
+                    <span>Canto Direito (Azimute Máx)</span>
+                    <strong class="font-mono text-sky-400" x-text="configForm.balcony.azimuth_max + '°'"></strong>
+                  </label>
+                  <input type="range" min="0" max="360" step="5" x-model.number="configForm.balcony.azimuth_max" class="mt-1 w-full" />
+                </div>
+              </div>
+
+              <!-- Sliders de Altitude -->
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label class="flex justify-between text-xs text-slate-300">
+                    <span>Altura dos Prédios/Muro (Alt. Mín)</span>
+                    <strong class="font-mono text-sky-400" x-text="configForm.balcony.altitude_min + '°'"></strong>
+                  </label>
+                  <input type="range" min="0" max="60" step="1" x-model.number="configForm.balcony.altitude_min" class="mt-1 w-full" />
+                </div>
+                <div>
+                  <label class="flex justify-between text-xs text-slate-300">
+                    <span>Limite do Teto / Laje (Alt. Máx)</span>
+                    <strong class="font-mono text-sky-400" x-text="configForm.balcony.altitude_max + '°'"></strong>
+                  </label>
+                  <input type="range" min="20" max="90" step="1" x-model.number="configForm.balcony.altitude_max" class="mt-1 w-full" />
+                </div>
+              </div>
+
+              <!-- Horário preferido de observação -->
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label class="text-xs text-slate-400">Início Observação (HH:MM)</label>
+                  <input type="text" x-model="configForm.balcony.obs_start_hour" placeholder="18:30" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+                </div>
+                <div>
+                  <label class="text-xs text-slate-400">Fim Observação (HH:MM)</label>
+                  <input type="text" x-model="configForm.balcony.obs_end_hour" placeholder="00:30" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Prévia ao vivo da Bússola SVG nas Configurações -->
+            <div class="flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <p class="text-xs font-semibold text-slate-300">Prévia do seu Céu Visível</p>
+              <svg viewBox="0 0 260 260" class="my-2 h-48 w-48">
+                <circle cx="130" cy="130" r="100" fill="none" stroke="#334155" stroke-width="1.5" />
+                <circle cx="130" cy="130" r="66.7" fill="none" stroke="#1e293b" stroke-dasharray="4 4" />
+                <circle cx="130" cy="130" r="33.3" fill="none" stroke="#1e293b" stroke-dasharray="4 4" />
+                <line x1="130" y1="24" x2="130" y2="236" stroke="#1e293b" stroke-width="1" />
+                <line x1="24" y1="130" x2="236" y2="130" stroke="#1e293b" stroke-width="1" />
+                <path :d="balconyRingPath(configForm.balcony)" fill-rule="evenodd"
+                      :fill="nightVision ? 'rgba(220,38,38,0.28)' : 'rgba(56,189,248,0.25)'"
+                      :stroke="nightVision ? '#dc2626' : '#38bdf8'" stroke-width="2" />
+                <text x="130" y="18" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">N</text>
+                <text x="245" y="134" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">L</text>
+                <text x="130" y="252" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">S</text>
+                <text x="14" y="134" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">O</text>
+              </svg>
+              <p class="text-center text-[11px] text-slate-400" x-text="fieldSummary(configForm.balcony)"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notificações Telegram -->
+        <div class="card p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-bold text-white">✈️ Notificações Telegram (Unidirecional)</h3>
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" x-model="configForm.notifications.telegram_enabled" class="h-4 w-4 rounded" />
+              <span>Ativar envio Telegram</span>
+            </label>
+          </div>
+
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label class="text-xs text-slate-400">
+                Bot Token <span x-show="configMeta.telegram_token_from_env" class="text-sky-400">(via .env)</span>
+              </label>
+              <input type="password" x-model="configForm.notifications.telegram_bot_token"
+                     :disabled="configMeta.telegram_token_from_env"
+                     placeholder="123456:ABC-DEF..."
+                     class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">
+                Chat ID <span x-show="configMeta.telegram_chat_id_from_env" class="text-sky-400">(via .env)</span>
+              </label>
+              <input type="text" x-model="configForm.notifications.telegram_chat_id"
+                     :disabled="configMeta.telegram_chat_id_from_env"
+                     placeholder="Ex: 123456789"
+                     class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-60" />
+            </div>
+          </div>
+
+          <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" x-model="configForm.notifications.daily_summary_enabled" class="h-4 w-4" />
+              <span>Resumo Diário</span>
+            </label>
+            <div>
+              <label class="text-xs text-slate-400">Horário Resumo Diário</label>
+              <input type="text" x-model="configForm.notifications.daily_summary_time" placeholder="17:30" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" x-model="configForm.notifications.inmet_alert_enabled" class="h-4 w-4" />
+              <span>Alertas Severos INMET</span>
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" x-model="configForm.notifications.iss_alert_enabled" class="h-4 w-4" />
+              <span>Alerta Pré-Passagem ISS/Tiangong</span>
+            </label>
+            <div>
+              <label class="text-xs text-slate-400">Antecedência ISS (min)</label>
+              <input type="number" min="5" max="120" x-model.number="configForm.notifications.iss_lead_minutes" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Máximo de Nuvens p/ ISS (%)</label>
+              <input type="number" min="0" max="100" x-model.number="configForm.notifications.iss_max_cloud_pct" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" x-model="configForm.notifications.agenda_alert_enabled" class="h-4 w-4" />
+              <span>Lembretes da Minha Agenda</span>
+            </label>
+            <div>
+              <label class="text-xs text-slate-400">Antecedência Agenda (min)</label>
+              <input type="number" min="5" max="180" x-model.number="configForm.notifications.agenda_lead_minutes" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white" />
+            </div>
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" x-model="configForm.notifications.iss_only_balcony" class="h-4 w-4" />
+              <span>Alertar ISS só na sacada</span>
+            </label>
+          </div>
+
+          <div class="mt-5 flex flex-wrap items-center gap-3">
+            <button type="submit" :disabled="saving"
+                    class="nv-accent rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
+              <span x-show="!saving">💾 Salvar Configurações</span>
+              <span x-show="saving" x-cloak>Salvando...</span>
+            </button>
+            <button type="button" @click="sendTestTelegram()" :disabled="testingTelegram"
+                    class="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50">
+              <span x-show="!testingTelegram">📨 Enviar Mensagem de Teste</span>
+              <span x-show="testingTelegram" x-cloak>Enviando...</span>
+            </button>
+            <span x-show="configMsg" x-cloak class="text-sm" :class="configMsgOk ? 'text-emerald-400' : 'text-rose-400'" x-text="configMsg"></span>
+          </div>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- ======================================================
+       MODAL: GUIA VISUAL DE APONTAMENTO ("COMO MIRAR")
+       ====================================================== -->
+  <div x-show="aimGuide" x-cloak @keydown.escape.window="aimGuide = null"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+       @click.self="aimGuide = null">
+    <div class="card max-h-[92vh] w-full max-w-3xl overflow-y-auto p-5 shadow-2xl" x-show="aimGuide">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-lg font-bold text-white">
+            <span x-text="aimGuide?.icon"></span>
+            <span class="ml-1" x-text="'Como Mirar: ' + (aimGuide?.title || '')"></span>
+          </h3>
+          <p class="mt-0.5 text-xs text-slate-400" x-text="aimGuide?.when"></p>
+        </div>
+        <button @click="aimGuide = null"
+                class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800">✕ Fechar</button>
+      </div>
+
+      <!-- Dois diagramas lado a lado: Bússola Horizontal + Medidor de Altura -->
+      <div class="mt-4 grid gap-4 md:grid-cols-2">
+
+        <!-- 1. Direção Horizontal (Bússola) -->
+        <div class="flex flex-col items-center rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+          <p class="text-xs font-bold uppercase tracking-wider text-sky-400">1. Para qual lado virar (Horizontal)</p>
+          <p class="mt-1 text-sm font-bold text-white"
+             x-text="compassFullName(aimGuide?.compass) + ' (' + Math.round(aimGuide?.azimuth ?? 0) + '°)'"></p>
+
+          <svg viewBox="0 0 260 260" class="my-2 h-52 w-52">
+            <circle cx="130" cy="130" r="100" fill="none" stroke="#334155" stroke-width="1.5" />
+            <circle cx="130" cy="130" r="66.7" fill="none" stroke="#1e293b" stroke-dasharray="4 4" />
+            <circle cx="130" cy="130" r="33.3" fill="none" stroke="#1e293b" stroke-dasharray="4 4" />
+            <line x1="130" y1="24" x2="130" y2="236" stroke="#1e293b" stroke-width="1" />
+            <line x1="24" y1="130" x2="236" y2="130" stroke="#1e293b" stroke-width="1" />
+
+            <!-- Anel da sacada do usuário -->
+            <path :d="balconyRingPath(overview?.balcony || configForm?.balcony)" fill-rule="evenodd"
+                  :fill="nightVision ? 'rgba(220,38,38,0.18)' : 'rgba(56,189,248,0.16)'"
+                  :stroke="nightVision ? '#991b1b' : '#38bdf8'" stroke-width="1.5" />
+
+            <!-- Trajetória Início -> Pico -> Saída (se disponível) -->
+            <template x-if="aimGuide && aimGuide.enterAz !== null && aimGuide.enterAz !== undefined && aimGuide.exitAz !== null && aimGuide.exitAz !== undefined">
+              <g>
+                <polyline :points="`${polarX(aimGuide.enterAz, 15)},${polarY(aimGuide.enterAz, 15)} ${polarX(aimGuide.azimuth, aimGuide.altitude)},${polarY(aimGuide.azimuth, aimGuide.altitude)} ${polarX(aimGuide.exitAz, 15)},${polarY(aimGuide.exitAz, 15)}`"
+                          fill="none" :stroke="nightVision ? '#ef4444' : '#f59e0b'" stroke-width="2" stroke-dasharray="5 3" />
+                <circle :cx="polarX(aimGuide.enterAz, 15)" :cy="polarY(aimGuide.enterAz, 15)" r="4" fill="#94a3b8" />
+                <text :x="polarX(aimGuide.enterAz, 15) + 6" :y="polarY(aimGuide.enterAz, 15) + 3" fill="#94a3b8" font-size="9">Início</text>
+              </g>
+            </template>
+
+            <!-- Linha de mira do observador (centro) até o alvo no pico -->
+            <template x-if="aimGuide && aimGuide.azimuth !== null && aimGuide.azimuth !== undefined">
+              <g>
+                <line x1="130" y1="130"
+                      :x2="polarX(aimGuide.azimuth, aimGuide.altitude)"
+                      :y2="polarY(aimGuide.azimuth, aimGuide.altitude)"
+                      :stroke="nightVision ? '#ef4444' : '#34d399'" stroke-width="2.5" />
+                <circle :cx="polarX(aimGuide.azimuth, aimGuide.altitude)"
+                        :cy="polarY(aimGuide.azimuth, aimGuide.altitude)"
+                        r="11" fill="none" :stroke="nightVision ? '#ef4444' : '#34d399'" stroke-width="1.5" opacity="0.55" />
+                <circle :cx="polarX(aimGuide.azimuth, aimGuide.altitude)"
+                        :cy="polarY(aimGuide.azimuth, aimGuide.altitude)"
+                        r="6" :fill="nightVision ? '#ef4444' : '#34d399'" />
+              </g>
+            </template>
+
+            <text x="130" y="18" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">N (0°)</text>
+            <text x="245" y="134" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">L (90°)</text>
+            <text x="130" y="252" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">S (180°)</text>
+            <text x="14" y="134" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="bold">O (270°)</text>
+          </svg>
+
+          <p class="mt-1 text-center text-xs text-slate-300" x-text="balconyRelativeHint(aimGuide?.azimuth)"></p>
+        </div>
+
+        <!-- 2. Altura Vertical (Inclinômetro 0° Horizonte -> 90° Zênite) -->
+        <div class="flex flex-col items-center rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+          <p class="text-xs font-bold uppercase tracking-wider text-sky-400">2. Quanto levantar a luneta (Altura)</p>
+          <p class="mt-1 text-sm font-bold text-white"
+             x-text="Math.round(aimGuide?.altitude ?? 0) + '° acima do horizonte'"></p>
+
+          <svg viewBox="0 0 220 205" class="my-2 h-52 w-56">
+            <!-- Arco 0° a 90° -->
+            <path d="M 35 175 L 175 175 A 140 140 0 0 0 35 35 Z" fill="rgba(15,23,42,0.5)" stroke="#334155" stroke-width="1.2" />
+
+            <!-- Faixa vertical livre da sacada (altitude_min .. altitude_max) -->
+            <path :d="elevWedgePath((overview?.balcony || configForm?.balcony)?.altitude_min, (overview?.balcony || configForm?.balcony)?.altitude_max, 140)"
+                  :fill="nightVision ? 'rgba(220,38,38,0.18)' : 'rgba(56,189,248,0.16)'" />
+
+            <!-- Linhas guia 30° e 60° -->
+            <line x1="35" y1="175" :x2="elevX(30, 140)" :y2="elevY(30, 140)" stroke="#1e293b" stroke-dasharray="4 4" />
+            <line x1="35" y1="175" :x2="elevX(60, 140)" :y2="elevY(60, 140)" stroke="#1e293b" stroke-dasharray="4 4" />
+            <text :x="elevX(30, 152)" :y="elevY(30, 152)" fill="#64748b" font-size="9">30°</text>
+            <text :x="elevX(60, 152)" :y="elevY(60, 152)" fill="#64748b" font-size="9">60°</text>
+
+            <!-- Chão / Horizonte -->
+            <line x1="15" y1="175" x2="200" y2="175" stroke="#475569" stroke-width="2" />
+            <text x="155" y="191" fill="#94a3b8" font-size="10">0° Horizonte</text>
+            <text x="16" y="25" fill="#94a3b8" font-size="10">90° Topo (Zênite)</text>
+
+            <!-- Feixe de mira exato no ângulo do alvo -->
+            <template x-if="aimGuide && aimGuide.altitude !== null && aimGuide.altitude !== undefined">
+              <g>
+                <line x1="35" y1="175"
+                      :x2="elevX(aimGuide.altitude, 136)"
+                      :y2="elevY(aimGuide.altitude, 136)"
+                      :stroke="nightVision ? '#ef4444' : '#34d399'" stroke-width="3" />
+                <circle :cx="elevX(aimGuide.altitude, 136)" :cy="elevY(aimGuide.altitude, 136)"
+                        r="10" fill="none" :stroke="nightVision ? '#ef4444' : '#34d399'" stroke-width="1.5" opacity="0.55" />
+                <circle :cx="elevX(aimGuide.altitude, 136)" :cy="elevY(aimGuide.altitude, 136)"
+                        r="5.5" :fill="nightVision ? '#ef4444' : '#34d399'" />
+                <!-- Observador / Tripé -->
+                <circle cx="35" cy="175" r="5" fill="#e2e8f0" />
+              </g>
+            </template>
+          </svg>
+
+          <p class="mt-1 text-center text-xs text-slate-300" x-text="fistRuleHint(aimGuide?.altitude)"></p>
+        </div>
+      </div>
+
+      <!-- Dica prática de como achar a olho nu e na ocular -->
+      <div class="mt-4 space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs">
+        <p class="font-bold text-amber-300">👀 Como localizar a olho nu / na luneta:</p>
+        <p class="text-slate-200" x-text="aimGuide?.tip || 'Use a bússola do celular para virar na direção indicada e levante a mira usando a regra dos punhos fechados.'"></p>
+        <p x-show="aimGuide?.ocularTip && aimGuide?.ocularTip !== aimGuide?.tip" class="text-slate-400" x-text="'🔭 ' + aimGuide?.ocularTip"></p>
+        <p class="pt-1 text-[11px] text-slate-400">
+          💡 <strong>Regra de Ouro:</strong> com o braço totalmente esticado à frente, <strong>1 punho fechado ≈ 10°</strong> e <strong>1 palmo aberto ≈ 20°</strong>. Comece sempre pela ocular de maior número (ex.: 20mm ou 25mm) para achar mais fácil e só depois aumente o zoom!
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
