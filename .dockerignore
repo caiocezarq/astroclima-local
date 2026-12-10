@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+venv
+env
+.env
+.env.local
+data/
+__pycache__/
+*.py[cod]
+*.bsp
+*.tle
+.vscode/
+.idea/
+README.md
