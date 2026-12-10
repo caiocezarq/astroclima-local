@@ -418,18 +418,32 @@ async def post_test_notification(req: TelegramTestRequest | None = None) -> Dict
     cfg = config_manager.load()
     token_override = req.bot_token if req and req.bot_token and "••••" not in req.bot_token else None
     chat_override = req.chat_id if req and req.chat_id else None
+
+    tok_ok, tok_msg, bot_username = await telegram_notifier.verify_bot_token(
+        token_override=token_override, cfg=cfg
+    )
+    if not tok_ok:
+        return {"ok": False, "bot_username": None, "message": f"❌ {tok_msg}"}
+
     tz = ZoneInfo(cfg.location.timezone)
     now_str = datetime.now(tz).strftime("%d/%m/%Y %H:%M:%S")
     text = (
-        "🔭 <b>AstroClima Local — Teste de Notificação</b>\n"
+        "🔭 <b>AstroClima Local — Teste de Integração</b>\n"
+        f"🤖 Bot: {bot_username}\n"
         f"📍 Local: {cfg.location.city}\n"
         f"🕒 Horário: {now_str}\n"
-        "✅ Integração unidirecional com o Telegram funcionando perfeitamente!"
+        "✅ Token e Chat ID validados com sucesso!"
     )
     ok, msg = await telegram_notifier.send_message(
         text, token_override=token_override, chat_id_override=chat_override, cfg=cfg
     )
-    return {"ok": ok, "message": msg}
+    if ok:
+        return {"ok": True, "bot_username": bot_username, "message": f"✅ {tok_msg} Mensagem de teste enviada para o Telegram!"}
+    return {
+        "ok": False,
+        "bot_username": bot_username,
+        "message": f"⚠️ {tok_msg}, mas falhou ao enviar para o Chat ID ({msg}). Confirme o Chat ID e envie /start para {bot_username}.",
+    }
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"

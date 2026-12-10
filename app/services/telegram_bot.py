@@ -66,6 +66,29 @@ class TelegramNotifier:
             cleaned[key] = now
             self._atomic_write_sent(cleaned)
 
+    async def verify_bot_token(
+        self,
+        token_override: Optional[str] = None,
+        cfg: Optional[AppConfig] = None,
+    ) -> Tuple[bool, str, Optional[str]]:
+        cfg = cfg or self.config_manager.load()
+        eff_token, _, _, _ = self.config_manager.get_effective_telegram_credentials(cfg)
+        token = (token_override or "").strip() or eff_token
+        if not token:
+            return False, "Bot Token não informado.", None
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(f"https://api.telegram.org/bot{token}/getMe")
+                data = resp.json()
+                if resp.status_code == 200 and data.get("ok"):
+                    bot = data.get("result") or {}
+                    uname = bot.get("username") or bot.get("first_name") or "bot"
+                    return True, f"Bot @{uname} autenticado!", f"@{uname}"
+                desc = data.get("description") or f"HTTP {resp.status_code}"
+                return False, f"Token inválido ({desc})", None
+        except Exception as exc:
+            return False, f"Falha ao conectar na API do Telegram: {exc}", None
+
     async def send_message(
         self,
         text_html: str,

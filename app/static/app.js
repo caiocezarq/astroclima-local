@@ -14,6 +14,8 @@ function astroClimaApp() {
     configMeta: { telegram_token_from_env: false, telegram_chat_id_from_env: false },
     saving: false,
     testingTelegram: false,
+    telegramTestMsg: '',
+    telegramTestOk: true,
     configMsg: '',
     configMsgOk: true,
     citySearchQuery: '',
@@ -275,7 +277,7 @@ function astroClimaApp() {
 
     async sendTestTelegram() {
       this.testingTelegram = true;
-      this.configMsg = '';
+      this.telegramTestMsg = '';
       try {
         const res = await fetch('/api/notifications/test', {
           method: 'POST',
@@ -286,11 +288,11 @@ function astroClimaApp() {
           }),
         });
         const data = await res.json();
-        this.configMsgOk = Boolean(data.ok);
-        this.configMsg = data.message || (data.ok ? 'Enviado!' : 'Falhou');
+        this.telegramTestOk = Boolean(data.ok);
+        this.telegramTestMsg = data.message || (data.ok ? 'Enviado!' : 'Falhou');
       } catch (e) {
-        this.configMsgOk = false;
-        this.configMsg = `Erro no teste: ${e.message}`;
+        this.telegramTestOk = false;
+        this.telegramTestMsg = `Erro no teste: ${e.message}`;
       } finally {
         this.testingTelegram = false;
       }
